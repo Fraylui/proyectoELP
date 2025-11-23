@@ -1,0 +1,66 @@
+// Constantes del sistema
+
+export const ROLES = {
+  ADMINISTRACION: 'ADMINISTRACION',
+  DOCENTE: 'DOCENTE',
+  ACADEMICA: 'ACADEMICA',
+  RRHH: 'RRHH',
+  CONTABILIDAD: 'CONTABILIDAD'
+} as const
+
+export const ESTADOS_PAGO = {
+  PENDIENTE: 'PENDIENTE',
+  APROBADO: 'APROBADO',
+  PAGADO: 'PAGADO',
+  CANCELADO: 'CANCELADO'
+} as const
+
+export const ESTADOS_TRAMITE = {
+  PENDIENTE: 'PENDIENTE',
+  EN_PROCESO: 'EN_PROCESO',
+  COMPLETADO: 'COMPLETADO',
+  RECHAZADO: 'RECHAZADO'
+} as const
+
+export const ESTADOS_PERMISO = {
+  PENDIENTE: 'PENDIENTE',
+  APROBADO: 'APROBADO',
+  RECHAZADO: 'RECHAZADO'
+} as const
+
+export const ESTADOS_ASISTENCIA = {
+  PRESENTE: 'PRESENTE',
+  TARDE: 'TARDE',
+  FALTA: 'FALTA',
+  JUSTIFICADA: 'JUSTIFICADA'
+} as const
+
+export const DIAS_SEMANA = {
+  MONDAY: 'Lunes',
+  TUESDAY: 'Martes',
+  WEDNESDAY: 'Miércoles',
+  THURSDAY: 'Jueves',
+  FRIDAY: 'Viernes',
+  SATURDAY: 'Sábado',
+  SUNDAY: 'Domingo'
+} as const
+
+export const PRIORIDADES = {
+  BAJA: 'BAJA',
+  MEDIA: 'MEDIA',
+  ALTA: 'ALTA',
+  URGENTE: 'URGENTE'
+} as const
+
+export const TIPOS_PERMISO = {
+  VACACIONES: 'VACACIONES',
+  ENFERMEDAD: 'ENFERMEDAD',
+  PERSONAL: 'PERSONAL',
+  OTRO: 'OTRO'
+} as const
+
+export const TIPOS_CORTE = {
+  QUINCENAL: 'QUINCENAL',
+  MENSUAL: 'MENSUAL'
+} as const
+
