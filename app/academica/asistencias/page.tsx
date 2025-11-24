@@ -13,7 +13,7 @@ import Badge from '@/components/ui/Badge'
 import academicaService from '@/lib/api/academicaService'
 import { useAuth } from '@/contexts/AuthContext'
 import { useToast } from '@/hooks/useToast'
-import { Asistencia } from '@/types'
+import { Asistencia, Docente, Curso } from '@/types'
 import { format } from 'date-fns'
 import { MenuSection } from '@/components/layout/Sidebar'
 
@@ -30,17 +30,40 @@ export default function AsistenciasPage() {
     observaciones: ''
   })
   const [submitting, setSubmitting] = useState(false)
+  const [filters, setFilters] = useState({
+    tipo: 'pendientes', // pendientes | todas | validadas
+    fechaDesde: '',
+    fechaHasta: '',
+    docenteNombre: '',
+    cursoNombre: '',
+    estado: ''
+  })
+  const [docentes, setDocentes] = useState<Docente[]>([])
+  const [cursos, setCursos] = useState<Curso[]>([])
 
   const menuItems: MenuSection[] = useMemo(() => [
     {
       title: 'Principal',
-      items: [{ name: 'Dashboard', href: '/academica/dashboard', icon: '🏠' }]
+      items: [
+        { name: 'Dashboard', href: '/academica/dashboard', icon: '🏠' }
+      ]
     },
     {
       title: 'Gestión Académica',
       items: [
         { name: 'Asistencias', href: '/academica/asistencias', icon: '⏰' },
-        { name: 'Permisos', href: '/academica/permisos', icon: '📝' }
+        { name: 'Permisos', href: '/academica/permisos', icon: '📝' },
+        { name: 'Horarios', href: '/academica/horarios', icon: '📅' },
+        { name: 'Asignaciones', href: '/academica/asignaciones', icon: '📋' }
+      ]
+    },
+    {
+      title: 'Catálogos',
+      items: [
+        { name: 'Cursos', href: '/academica/cursos', icon: '📚' },
+        { name: 'Carreras', href: '/academica/carreras', icon: '🎓' },
+        { name: 'Periodos', href: '/academica/periodos', icon: '📆' },
+        { name: 'Aulas', href: '/academica/aulas', icon: '🏫' }
       ]
     }
   ], [])
@@ -52,13 +75,67 @@ export default function AsistenciasPage() {
       return
     }
     loadAsistencias()
-  }, [authLoading, isAuthenticated, hasRole, router])
+    loadSelectData()
+  }, [authLoading, isAuthenticated, hasRole, router, filters])
+
+  const loadSelectData = async () => {
+    try {
+      const [docentesData, cursosData] = await Promise.all([
+        academicaService.obtenerDocentes(),
+        academicaService.obtenerCursos()
+      ])
+      setDocentes(docentesData || [])
+      setCursos(cursosData || [])
+    } catch (error) {
+      console.error('Error loading select data:', error)
+    }
+  }
 
   const loadAsistencias = async () => {
     try {
       setLoading(true)
-      const data = await academicaService.obtenerAsistenciasPendientes()
-      setAsistencias(data)
+      let data: Asistencia[] = []
+      
+      if (filters.tipo === 'pendientes') {
+        data = await academicaService.obtenerAsistenciasPendientes()
+      } else {
+        // Para todas y validadas, usar el mismo endpoint pero filtrar después
+        // Nota: Si el backend tiene un endpoint para todas las asistencias, usarlo aquí
+        data = await academicaService.obtenerAsistenciasPendientes()
+        if (filters.tipo === 'validadas') {
+          data = data.filter(a => a.estado !== 'PENDIENTE')
+        }
+      }
+      
+      // Aplicar filtros adicionales
+      let filteredData = data
+      if (filters.fechaDesde) {
+        filteredData = filteredData.filter(a => {
+          const fecha = new Date(a.fecha)
+          return fecha >= new Date(filters.fechaDesde)
+        })
+      }
+      if (filters.fechaHasta) {
+        filteredData = filteredData.filter(a => {
+          const fecha = new Date(a.fecha)
+          return fecha <= new Date(filters.fechaHasta)
+        })
+      }
+      if (filters.docenteNombre) {
+        filteredData = filteredData.filter(a => 
+          a.docenteNombre?.toLowerCase().includes(filters.docenteNombre.toLowerCase())
+        )
+      }
+      if (filters.cursoNombre) {
+        filteredData = filteredData.filter(a => 
+          a.cursoNombre?.toLowerCase().includes(filters.cursoNombre.toLowerCase())
+        )
+      }
+      if (filters.estado) {
+        filteredData = filteredData.filter(a => a.estado === filters.estado)
+      }
+      
+      setAsistencias(filteredData)
     } catch (error: any) {
       if (error.response?.status === 401) {
         router.push('/login')
@@ -173,13 +250,101 @@ export default function AsistenciasPage() {
           <p className="text-gray-600 mt-1">Validación de asistencias</p>
         </div>
 
+        <Card className="mb-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <Select
+              label="Tipo de Vista"
+              value={filters.tipo}
+              onChange={(e) => setFilters({ ...filters, tipo: e.target.value })}
+              options={[
+                { value: 'pendientes', label: 'Pendientes de Validar' },
+                { value: 'validadas', label: 'Validadas' },
+                { value: 'todas', label: 'Todas las Asistencias' }
+              ]}
+            />
+            <Input
+              label="Fecha Desde"
+              type="date"
+              value={filters.fechaDesde}
+              onChange={(e) => setFilters({ ...filters, fechaDesde: e.target.value })}
+            />
+            <Input
+              label="Fecha Hasta"
+              type="date"
+              value={filters.fechaHasta}
+              onChange={(e) => setFilters({ ...filters, fechaHasta: e.target.value })}
+            />
+            <Input
+              label="Buscar por Docente"
+              placeholder="Nombre del docente..."
+              value={filters.docenteNombre}
+              onChange={(e) => setFilters({ ...filters, docenteNombre: e.target.value })}
+            />
+            <Input
+              label="Buscar por Curso"
+              placeholder="Nombre del curso..."
+              value={filters.cursoNombre}
+              onChange={(e) => setFilters({ ...filters, cursoNombre: e.target.value })}
+            />
+            <Select
+              label="Estado"
+              value={filters.estado}
+              onChange={(e) => setFilters({ ...filters, estado: e.target.value })}
+              options={[
+                { value: '', label: 'Todos los estados' },
+                { value: 'PRESENTE', label: 'Presente' },
+                { value: 'TARDE', label: 'Tarde' },
+                { value: 'FALTA', label: 'Falta' },
+                { value: 'JUSTIFICADA', label: 'Justificada' },
+                { value: 'PENDIENTE', label: 'Pendiente' }
+              ]}
+            />
+          </div>
+          <div className="mt-4 flex gap-2">
+            <Button 
+              variant="primary" 
+              onClick={loadAsistencias}
+              disabled={loading}
+            >
+              Aplicar Filtros
+            </Button>
+            <Button 
+              variant="secondary" 
+              onClick={() => {
+                setFilters({
+                  tipo: 'pendientes',
+                  fechaDesde: '',
+                  fechaHasta: '',
+                  docenteNombre: '',
+                  cursoNombre: '',
+                  estado: ''
+                })
+              }}
+            >
+              Limpiar Filtros
+            </Button>
+          </div>
+        </Card>
+
         <Card>
+          <div className="mb-4 flex justify-between items-center">
+            <div>
+              <h2 className="text-xl font-semibold text-gray-900">
+                {filters.tipo === 'pendientes' ? 'Asistencias Pendientes' : 
+                 filters.tipo === 'validadas' ? 'Asistencias Validadas' : 
+                 'Todas las Asistencias'}
+              </h2>
+              <p className="text-sm text-gray-600 mt-1">
+                Total: {asistencias.length} registro{asistencias.length !== 1 ? 's' : ''}
+              </p>
+            </div>
+          </div>
           <Table
             data={asistencias}
             columns={columns}
             keyExtractor={(item) => item.id}
             loading={loading}
-            emptyMessage="No hay asistencias pendientes"
+            emptyMessage="No hay asistencias que coincidan con los filtros"
           />
         </Card>
 

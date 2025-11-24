@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import Layout from '@/components/layout/Layout'
 import Card from '@/components/ui/Card'
 import Badge from '@/components/ui/Badge'
+import Button from '@/components/ui/Button'
 import { BarChartComponent, PieChartComponent } from '@/components/ui/Charts'
 import academicaService from '@/lib/api/academicaService'
 import { useAuth } from '@/contexts/AuthContext'
@@ -72,6 +73,24 @@ export default function AcademicaDashboard() {
       setLoading(true)
       const data = await academicaService.obtenerDashboard()
       setEstadisticas(data)
+      
+      // Cargar datos adicionales para gráficos
+      try {
+        const [horarios, asignaciones, cursos] = await Promise.all([
+          academicaService.obtenerHorarios(),
+          academicaService.obtenerAsignaciones(),
+          academicaService.obtenerCursos(undefined, undefined, true)
+        ])
+        
+        setEstadisticas(prev => ({
+          ...prev,
+          horariosDetalle: horarios || [],
+          asignacionesDetalle: asignaciones || [],
+          cursosDetalle: cursos || []
+        }))
+      } catch (error) {
+        console.error('Error loading additional data:', error)
+      }
     } catch (error: any) {
       if (error.response?.status === 401) {
         router.push('/login')
@@ -80,6 +99,45 @@ export default function AcademicaDashboard() {
       setLoading(false)
     }
   }
+
+  // IMPORTANTE: Los hooks deben estar ANTES de cualquier return condicional
+  const chartData = useMemo(() => {
+    return [
+      { name: 'Asistencias Pendientes', value: estadisticas.totalAsistenciasPendientes || 0 },
+      { name: 'Permisos Pendientes', value: estadisticas.totalPermisosPendientes || 0 },
+      { name: 'Cursos Activos', value: estadisticas.totalCursosActivos || 0 },
+      { name: 'Horarios', value: estadisticas.totalHorarios || 0 },
+      { name: 'Asignaciones Activas', value: estadisticas.totalAsignacionesActivas || 0 }
+    ].filter(item => item.value > 0)
+  }, [estadisticas])
+
+  const asignacionesPorEstado = useMemo(() => {
+    const asignaciones = estadisticas.asignacionesDetalle || []
+    const activas = asignaciones.filter((a: any) => a.estado === 'ACTIVA').length
+    const canceladas = asignaciones.filter((a: any) => a.estado === 'CANCELADA').length
+    const finalizadas = asignaciones.filter((a: any) => a.estado === 'FINALIZADA').length
+    
+    return [
+      { name: 'Activas', value: activas },
+      { name: 'Canceladas', value: canceladas },
+      { name: 'Finalizadas', value: finalizadas }
+    ].filter(item => item.value > 0)
+  }, [estadisticas])
+
+  const cursosPorCarrera = useMemo(() => {
+    const cursos = estadisticas.cursosDetalle || []
+    const agrupados: Record<string, number> = {}
+    
+    cursos.forEach((curso: any) => {
+      const carrera = curso.carreraNombre || 'Sin Carrera'
+      agrupados[carrera] = (agrupados[carrera] || 0) + 1
+    })
+    
+    return Object.entries(agrupados).map(([name, value]) => ({
+      name,
+      value
+    })).slice(0, 5) // Top 5 carreras
+  }, [estadisticas])
 
   if (authLoading || loading) {
     return (
@@ -95,16 +153,6 @@ export default function AcademicaDashboard() {
       </Layout>
     )
   }
-
-  const chartData = useMemo(() => {
-    return [
-      { name: 'Asistencias Pendientes', value: estadisticas.totalAsistenciasPendientes || 0 },
-      { name: 'Permisos Pendientes', value: estadisticas.totalPermisosPendientes || 0 },
-      { name: 'Cursos Activos', value: estadisticas.totalCursosActivos || 0 },
-      { name: 'Horarios', value: estadisticas.totalHorarios || 0 },
-      { name: 'Asignaciones Activas', value: estadisticas.totalAsignacionesActivas || 0 }
-    ].filter(item => item.value > 0)
-  }, [estadisticas])
 
   return (
     <Layout menuItems={menuItems}>
@@ -168,20 +216,123 @@ export default function AcademicaDashboard() {
           </Card>
         </div>
 
+        {/* Accesos Rápidos */}
+        <Card className="mb-8">
+          <h3 className="text-xl font-bold text-gray-900 mb-4">Accesos Rápidos</h3>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <Button
+              variant="outline"
+              onClick={() => router.push('/academica/asistencias')}
+              className="flex flex-col items-center justify-center h-24"
+            >
+              <span className="text-2xl mb-2">⏰</span>
+              <span className="text-sm">Asistencias</span>
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => router.push('/academica/permisos')}
+              className="flex flex-col items-center justify-center h-24"
+            >
+              <span className="text-2xl mb-2">📝</span>
+              <span className="text-sm">Permisos</span>
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => router.push('/academica/horarios')}
+              className="flex flex-col items-center justify-center h-24"
+            >
+              <span className="text-2xl mb-2">📅</span>
+              <span className="text-sm">Horarios</span>
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => router.push('/academica/asignaciones')}
+              className="flex flex-col items-center justify-center h-24"
+            >
+              <span className="text-2xl mb-2">📋</span>
+              <span className="text-sm">Asignaciones</span>
+            </Button>
+          </div>
+        </Card>
+
+        {/* Alertas y Notificaciones */}
+        {(estadisticas.totalAsistenciasPendientes > 0 || estadisticas.totalPermisosPendientes > 0) && (
+          <Card className="mb-8 border-l-4 border-orange-500 bg-orange-50">
+            <h3 className="text-lg font-bold text-gray-900 mb-3">⚠️ Acciones Pendientes</h3>
+            <div className="space-y-2">
+              {estadisticas.totalAsistenciasPendientes > 0 && (
+                <div className="flex items-center justify-between">
+                  <span className="text-gray-700">
+                    {estadisticas.totalAsistenciasPendientes} asistencias pendientes de validar
+                  </span>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => router.push('/academica/asistencias')}
+                  >
+                    Revisar
+                  </Button>
+                </div>
+              )}
+              {estadisticas.totalPermisosPendientes > 0 && (
+                <div className="flex items-center justify-between">
+                  <span className="text-gray-700">
+                    {estadisticas.totalPermisosPendientes} permisos pendientes de aprobar
+                  </span>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => router.push('/academica/permisos')}
+                  >
+                    Revisar
+                  </Button>
+                </div>
+              )}
+            </div>
+          </Card>
+        )}
+
+        {/* Gráficos */}
         {chartData.length > 0 && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
             <Card shadow="lg">
               <div className="mb-6 pb-4 border-b border-gray-200">
                 <h3 className="text-xl font-bold text-gray-900">Resumen General</h3>
+                <p className="text-sm text-gray-500 mt-1">Distribución de actividades académicas</p>
               </div>
               <PieChartComponent data={chartData} dataKey="value" />
             </Card>
             <Card shadow="lg">
               <div className="mb-6 pb-4 border-b border-gray-200">
                 <h3 className="text-xl font-bold text-gray-900">Distribución</h3>
+                <p className="text-sm text-gray-500 mt-1">Comparación de métricas principales</p>
               </div>
               <BarChartComponent data={chartData} dataKey="value" color="#3B82F6" />
             </Card>
+          </div>
+        )}
+
+        {/* Gráficos Adicionales */}
+        {(asignacionesPorEstado.length > 0 || cursosPorCarrera.length > 0) && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+            {asignacionesPorEstado.length > 0 && (
+              <Card shadow="lg">
+                <div className="mb-6 pb-4 border-b border-gray-200">
+                  <h3 className="text-xl font-bold text-gray-900">Asignaciones por Estado</h3>
+                  <p className="text-sm text-gray-500 mt-1">Distribución de asignaciones</p>
+                </div>
+                <PieChartComponent data={asignacionesPorEstado} dataKey="value" />
+              </Card>
+            )}
+            {cursosPorCarrera.length > 0 && (
+              <Card shadow="lg">
+                <div className="mb-6 pb-4 border-b border-gray-200">
+                  <h3 className="text-xl font-bold text-gray-900">Cursos por Carrera</h3>
+                  <p className="text-sm text-gray-500 mt-1">Top 5 carreras con más cursos</p>
+                </div>
+                <BarChartComponent data={cursosPorCarrera} dataKey="value" color="#10B981" />
+              </Card>
+            )}
           </div>
         )}
 
